@@ -58,6 +58,29 @@
     ArrowDown: false,
   };
 
+  // Split lap-hand mechanic: two independent chronograph hands linked to the two relay nodes
+  const lapHands = [
+    {
+      id: 0,
+      nodeId: "left",
+      label: "C4 HAND",
+      color: "#4cc9f0",
+      angle: 0,
+      speed: (Math.PI * 2) / 4,
+      direction: 1,
+      active: false,
+    },
+    {
+      id: 1,
+      nodeId: "right",
+      label: "G4 HAND",
+      color: "#f72585",
+      angle: Math.PI,
+      speed: (Math.PI * 2) / 2.8,
+      direction: 1,
+      active: false,
+    },
+  ];
   // Interactive marimba relay nodes with unique color, position, pitch, and activation state
   const relayNodes = [
     {
@@ -149,6 +172,10 @@
       node.active = false;
       node.pulse = 0;
     }
+    lapHands[0].angle = 0;
+    lapHands[0].active = false;
+    lapHands[1].angle = Math.PI;
+    lapHands[1].active = false;
     setState(GameState.PLAYING);
   }
 
@@ -157,6 +184,12 @@
     node.pulse = 1;
     player.swingTimer = 0.25;
     playMarimbaNote(node.pitchHz);
+
+    const hand = lapHands.find((h) => h.nodeId === node.id);
+    if (hand) {
+      hand.active = node.active;
+    }
+
     if (node.active) {
       engine.score += 100;
       engine.combo += 1;
@@ -225,6 +258,10 @@
         }
       } else if (event.code === "KeyR" && engine.state !== GameState.MENU) {
         startGame();
+      } else if (event.code === "Digit1" && engine.state === GameState.PLAYING) {
+        toggleRelayNode(relayNodes[0]);
+      } else if (event.code === "Digit2" && engine.state === GameState.PLAYING) {
+        toggleRelayNode(relayNodes[1]);
       }
     });
 
@@ -296,8 +333,12 @@
     }
 
     engine.elapsedTime += dt;
-    // Rotate chronograph hand (1 full revolution every 4 seconds)
-    engine.dialAngle = (engine.dialAngle + (Math.PI * 2 * dt) / 4) % (Math.PI * 2);
+    // Update both split lap hands independently
+    for (const hand of lapHands) {
+      if (hand.active) {
+        hand.angle = (hand.angle + hand.direction * hand.speed * dt) % (Math.PI * 2);
+      }
+    }
     updatePlayer(dt);
 
     for (const node of relayNodes) {
@@ -495,16 +536,28 @@
       ctx.stroke();
     }
 
-    // Sweeping chronograph hand
-    ctx.save();
-    ctx.rotate(engine.dialAngle - Math.PI / 2);
-    ctx.beginPath();
-    ctx.moveTo(-16, 0);
-    ctx.lineTo(radius - 22, 0);
-    ctx.strokeStyle = "#e76f51";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.restore();
+    // Split lap hands (each with independent position, movement, and activation state)
+    for (const hand of lapHands) {
+      ctx.save();
+      ctx.rotate(hand.angle - Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(-16, 0);
+      ctx.lineTo(radius - 22, 0);
+      ctx.strokeStyle = hand.color;
+      ctx.globalAlpha = hand.active ? 1 : 0.45;
+      ctx.lineWidth = hand.active ? 3.5 : 2;
+      if (!hand.active) {
+        ctx.setLineDash([6, 4]);
+      }
+      ctx.stroke();
+
+      // Tip marker
+      ctx.beginPath();
+      ctx.arc(radius - 22, 0, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = hand.color;
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Center pin
     ctx.beginPath();
