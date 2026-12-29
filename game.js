@@ -105,6 +105,18 @@
     },
   ];
 
+  const masterBeat = {
+    bpm: 100,
+    beatInterval: 60 / 100,
+    timer: 0,
+    phase: 0,
+    beatCount: 0,
+    pulse: 0,
+    lastJudgement: "",
+    judgementColor: "#e9c46a",
+    judgementTimer: 0,
+  };
+
   let audioCtx = null;
 
   function playMarimbaNote(frequency) {
@@ -132,6 +144,28 @@
     gain.connect(audioCtx.destination);
     osc.start(now);
     osc.stop(now + 0.56);
+  }
+
+  function playBeatTick(isDownbeat) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass || !audioCtx) return;
+    if (audioCtx.state === "suspended") return;
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(isDownbeat ? 880 : 520, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(isDownbeat ? 0.12 : 0.06, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
   }
 
   // Ambient floating dust motes / fireflies for adventure-game atmosphere
@@ -176,7 +210,34 @@
     lapHands[0].active = false;
     lapHands[1].angle = Math.PI;
     lapHands[1].active = false;
+    masterBeat.timer = 0;
+    masterBeat.phase = 0;
+    masterBeat.beatCount = 0;
+    masterBeat.pulse = 0;
+    masterBeat.lastJudgement = "";
+    masterBeat.judgementTimer = 0;
     setState(GameState.PLAYING);
+  }
+
+  function evaluateBeatTiming() {
+    const dist = Math.min(masterBeat.phase, 1 - masterBeat.phase);
+    if (dist <= 0.15) {
+      masterBeat.lastJudgement = "PERFECT!";
+      masterBeat.judgementColor = "#4cc9f0";
+      engine.score += 150;
+      engine.combo += 1;
+    } else if (dist <= 0.28) {
+      masterBeat.lastJudgement = "GOOD";
+      masterBeat.judgementColor = "#e9c46a";
+      engine.score += 75;
+      engine.combo += 1;
+    } else {
+      masterBeat.lastJudgement = "OFF-BEAT";
+      masterBeat.judgementColor = "#e76f51";
+      engine.score += 25;
+      engine.combo = 0;
+    }
+    masterBeat.judgementTimer = 0.85;
   }
 
   function toggleRelayNode(node) {
@@ -190,10 +251,7 @@
       hand.active = node.active;
     }
 
-    if (node.active) {
-      engine.score += 100;
-      engine.combo += 1;
-    }
+    evaluateBeatTiming();
   }
 
   function getNearbyRelayNode() {
@@ -333,6 +391,23 @@
     }
 
     engine.elapsedTime += dt;
+
+    // Master beat system
+    masterBeat.timer += dt;
+    if (masterBeat.timer >= masterBeat.beatInterval) {
+      masterBeat.timer -= masterBeat.beatInterval;
+      masterBeat.beatCount += 1;
+      masterBeat.pulse = 1;
+      playBeatTick(masterBeat.beatCount % 4 === 0);
+    }
+    masterBeat.phase = masterBeat.timer / masterBeat.beatInterval;
+    if (masterBeat.pulse > 0) {
+      masterBeat.pulse = Math.max(0, masterBeat.pulse - dt * 3.5);
+    }
+    if (masterBeat.judgementTimer > 0) {
+      masterBeat.judgementTimer = Math.max(0, masterBeat.judgementTimer - dt);
+    }
+
     // Update both split lap hands independently
     for (const hand of lapHands) {
       if (hand.active) {
@@ -568,6 +643,33 @@
     ctx.restore();
   }
 
+  function drawBeatIndicator() {
+    const cx = LOGICAL_WIDTH / 2;
+    const y = 84;
+    const activeBeat = masterBeat.beatCount % 4;
+
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const px = cx + (i - 1.5) * 30;
+      const isCurrent = i === activeBeat;
+      const radius = isCurrent ? 7 + masterBeat.pulse * 3 : 5;
+
+      ctx.beginPath();
+      ctx.arc(px, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = isCurrent ? (i === 0 ? "#e76f51" : "#e9c46a") : "rgba(245, 239, 230, 0.22)";
+      ctx.fill();
+    }
+
+    if (masterBeat.judgementTimer > 0) {
+      ctx.globalAlpha = Math.min(1, masterBeat.judgementTimer * 2);
+      ctx.textAlign = "center";
+      ctx.font = "700 20px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = masterBeat.judgementColor;
+      ctx.fillText(masterBeat.lastJudgement, cx, 120);
+    }
+    ctx.restore();
+  }
+
   function drawHUD() {
     ctx.fillStyle = "#f5efe6";
     ctx.font = "600 20px 'Segoe UI', system-ui, sans-serif";
@@ -736,6 +838,7 @@
     drawChronographDial(LOGICAL_WIDTH / 2, 290, 155);
     drawPlayer();
     drawHUD();
+    drawBeatIndicator();
 
     if (engine.state === GameState.PAUSED) {
       drawOverlay("PAUSED", "Press P / Esc to resume  |  R to restart");
