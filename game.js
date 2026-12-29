@@ -275,8 +275,12 @@
     y: 405,
     width: 240,
     angle: 0,
-    crystalOffset: 0,
+    angularVelocity: 0,
+    crystalPos: 0,
+    crystalVel: 0,
+    balance: 0,
     maxTilt: 0.42,
+    maxCrystalPos: 112,
   };
 
   function setupLevel(level) {
@@ -285,7 +289,10 @@
     masterBeat.beatInterval = 60 / masterBeat.bpm;
 
     tiltingBeam.angle = 0;
-    tiltingBeam.crystalOffset = 0;
+    tiltingBeam.angularVelocity = 0;
+    tiltingBeam.crystalPos = 0;
+    tiltingBeam.crystalVel = 0;
+    tiltingBeam.balance = 0;
 
     if (level === 1) {
       relayNodes.length = 0;
@@ -613,15 +620,24 @@
       }
     }
 
-    // Update central tilting beam & fragile crystal payload in Level 2+
+    // Update central tilting beam & fragile crystal payload physics in Level 2+
     if (engine.currentLevel >= 2) {
       const leftSynced = relayNodes.filter((n) => n.x < LOGICAL_WIDTH / 2 && n.synced).length;
       const rightSynced = relayNodes.filter((n) => n.x > LOGICAL_WIDTH / 2 && n.synced).length;
-      const targetTilt = (rightSynced - leftSynced) * 0.14 + Math.sin(engine.ambientTime * 1.4) * 0.05;
-      tiltingBeam.angle += (targetTilt - tiltingBeam.angle) * Math.min(1, dt * 3);
-      tiltingBeam.crystalOffset = Math.sin(tiltingBeam.angle) * 65;
+      const playerCounterBalance = ((player.x - LOGICAL_WIDTH / 2) / 500) * 0.12;
+      const targetTilt = (rightSynced - leftSynced) * 0.12 + playerCounterBalance + Math.sin(engine.ambientTime * 1.4) * 0.04;
 
-      if (Math.abs(tiltingBeam.angle) > tiltingBeam.maxTilt) {
+      tiltingBeam.angularVelocity += (targetTilt - tiltingBeam.angle) * 6 * dt;
+      tiltingBeam.angularVelocity *= 0.92;
+      tiltingBeam.angle += tiltingBeam.angularVelocity * dt;
+
+      // Crystal slides along the tilted beam
+      tiltingBeam.crystalVel += Math.sin(tiltingBeam.angle) * 260 * dt;
+      tiltingBeam.crystalVel *= 0.97;
+      tiltingBeam.crystalPos += tiltingBeam.crystalVel * dt;
+      tiltingBeam.balance = tiltingBeam.crystalPos / tiltingBeam.maxCrystalPos;
+
+      if (Math.abs(tiltingBeam.angle) > tiltingBeam.maxTilt || Math.abs(tiltingBeam.crystalPos) > tiltingBeam.maxCrystalPos) {
         setState(GameState.GAME_OVER);
       }
     }
@@ -1212,15 +1228,20 @@
     ctx.lineWidth = 2;
     ctx.strokeRect(-tiltingBeam.width / 2, -6, tiltingBeam.width, 12);
 
+    // Center balance zone marker
+    ctx.fillStyle = "rgba(76, 201, 240, 0.35)";
+    ctx.fillRect(-20, -6, 40, 12);
+
     // Fragile crystal payload
-    const cx = tiltingBeam.crystalOffset;
+    const cx = tiltingBeam.crystalPos;
+    const danger = Math.abs(tiltingBeam.balance) > 0.7;
     ctx.beginPath();
     ctx.moveTo(cx, -38);
     ctx.lineTo(cx + 14, -18);
     ctx.lineTo(cx, -6);
     ctx.lineTo(cx - 14, -18);
     ctx.closePath();
-    ctx.fillStyle = "#4cc9f0";
+    ctx.fillStyle = danger ? "#e63946" : "#4cc9f0";
     ctx.fill();
     ctx.strokeStyle = "#f5efe6";
     ctx.lineWidth = 1.5;
