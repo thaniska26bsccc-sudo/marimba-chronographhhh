@@ -151,6 +151,12 @@
     judgementTimer: 0,
   };
 
+  const relayChallenge = {
+    sequence: ["left", "right"],
+    expectedIndex: 0,
+    completed: false,
+  };
+
   let audioCtx = null;
 
   function playMarimbaNote(frequency) {
@@ -285,10 +291,26 @@
     tutorial.moved = false;
     tutorial.activated = false;
     tutorial.splitUsed = false;
+    relayChallenge.expectedIndex = 0;
+    relayChallenge.completed = false;
     setState(GameState.PLAYING);
   }
 
   function evaluateRelaySync(node) {
+    if (relayChallenge.completed) return;
+
+    const expectedNodeId = relayChallenge.sequence[relayChallenge.expectedIndex];
+    if (node.id !== expectedNodeId) {
+      node.feedbackType = "incorrect";
+      node.feedbackTimer = 0.85;
+      masterBeat.lastJudgement = `SEQUENCE: ACTIVATE ${expectedNodeId === "left" ? "C4" : "G4"} FIRST!`;
+      masterBeat.judgementColor = "#e63946";
+      masterBeat.judgementTimer = 0.95;
+      engine.combo = 0;
+      playErrorTone();
+      return;
+    }
+
     const dist = Math.min(masterBeat.phase, 1 - masterBeat.phase);
     const nearestBeat = masterBeat.phase > 0.5 ? (masterBeat.beatCount + 1) % 4 : masterBeat.beatCount % 4;
     const onTime = dist <= 0.28;
@@ -298,9 +320,16 @@
       node.synced = true;
       node.feedbackType = "correct";
       node.feedbackTimer = 0.85;
-      masterBeat.lastJudgement = `SYNCED! (BEAT ${node.targetBeat + 1})`;
+      relayChallenge.expectedIndex += 1;
+      if (relayChallenge.expectedIndex >= relayChallenge.sequence.length) {
+        relayChallenge.completed = true;
+        masterBeat.lastJudgement = "CHALLENGE COMPLETE! HARMONY!";
+        engine.score += 500;
+      } else {
+        masterBeat.lastJudgement = `SYNCED! (BEAT ${node.targetBeat + 1})`;
+        engine.score += 200;
+      }
       masterBeat.judgementColor = "#4cc9f0";
-      engine.score += 200;
       engine.combo += 1;
       playSuccessChord(node.pitchHz);
     } else {
@@ -780,6 +809,15 @@
     ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = "#f5efe6";
     ctx.fillText(`RELAY SYNC: ${syncedCount}/${total}`, LOGICAL_WIDTH / 2, y + 24);
+
+    // Per-node sequence progress
+    const c4Status = relayNodes[0].synced ? "C4: SYNCED" : "1. C4 (BEAT 1)";
+    const g4Status = relayNodes[1].synced ? "G4: SYNCED" : relayChallenge.expectedIndex === 1 ? "2. G4 (BEAT 3)" : "2. G4 (LOCKED)";
+    ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = relayNodes[0].synced ? "#4cc9f0" : "#e9c46a";
+    ctx.fillText(c4Status, LOGICAL_WIDTH / 2 - 65, y + 42);
+    ctx.fillStyle = relayNodes[1].synced ? "#f72585" : relayChallenge.expectedIndex === 1 ? "#e9c46a" : "rgba(245, 239, 230, 0.45)";
+    ctx.fillText(g4Status, LOGICAL_WIDTH / 2 + 65, y + 42);
     ctx.restore();
   }
 
