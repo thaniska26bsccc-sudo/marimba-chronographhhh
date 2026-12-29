@@ -343,12 +343,20 @@
     }
   }
 
+  function clearKeys() {
+    for (const key in keys) {
+      keys[key] = false;
+    }
+  }
+
   function startGame(level = 1) {
+    clearKeys();
     setupLevel(level);
     engine.elapsedTime = 0;
     engine.score = 0;
     engine.combo = 0;
     engine.successfulActivations = 0;
+    engine.selectedNodeIndex = 0;
     engine.dialAngle = 0;
     player.x = LOGICAL_WIDTH / 2;
     player.y = 525;
@@ -562,6 +570,7 @@
 
   function bindEvents() {
     window.addEventListener("resize", initCanvas);
+    window.addEventListener("blur", clearKeys);
 
     canvas.addEventListener("click", handleCanvasClick);
 
