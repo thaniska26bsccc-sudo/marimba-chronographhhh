@@ -49,6 +49,59 @@
     ArrowDown: false,
   };
 
+  // Interactive marimba relay nodes with unique color, position, pitch, and activation state
+  const relayNodes = [
+    {
+      id: "left",
+      label: "C4",
+      pitchHz: 261.63,
+      color: "#4cc9f0",
+      x: 250,
+      y: 455,
+      active: false,
+      pulse: 0,
+    },
+    {
+      id: "right",
+      label: "G4",
+      pitchHz: 392.0,
+      color: "#f72585",
+      x: LOGICAL_WIDTH - 250,
+      y: 455,
+      active: false,
+      pulse: 0,
+    },
+  ];
+
+  let audioCtx = null;
+
+  function playMarimbaNote(frequency) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!audioCtx) {
+      audioCtx = new AudioContextClass();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(frequency, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.28, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.56);
+  }
+
   // Ambient floating dust motes / fireflies for adventure-game atmosphere
   const motes = Array.from({ length: 28 }, (_, i) => ({
     x: ((i * 197) % LOGICAL_WIDTH),
@@ -83,7 +136,25 @@
     player.facing = 1;
     player.walkCycle = 0;
     player.isMoving = false;
+    for (const node of relayNodes) {
+      node.active = false;
+      node.pulse = 0;
+    }
     setState(GameState.PLAYING);
+  }
+
+  function toggleRelayNode(node) {
+    node.active = !node.active;
+    node.pulse = 1;
+    playMarimbaNote(node.pitchHz);
+    if (node.active) {
+      engine.score += 100;
+      engine.combo += 1;
+    }
+  }
+
+  function getNearbyRelayNode() {
+    return relayNodes.find((node) => Math.hypot(player.x - node.x, player.y - node.y) <= 105) || null;
   }
 
   function handlePrimaryAction() {
@@ -91,6 +162,11 @@
       startGame();
     } else if (engine.state === GameState.PAUSED) {
       setState(GameState.PLAYING);
+    } else if (engine.state === GameState.PLAYING) {
+      const nearby = getNearbyRelayNode();
+      if (nearby) {
+        toggleRelayNode(nearby);
+      }
     }
   }
 
@@ -164,6 +240,12 @@
     // Rotate chronograph hand (1 full revolution every 4 seconds)
     engine.dialAngle = (engine.dialAngle + (Math.PI * 2 * dt) / 4) % (Math.PI * 2);
     updatePlayer(dt);
+
+    for (const node of relayNodes) {
+      if (node.pulse > 0) {
+        node.pulse = Math.max(0, node.pulse - dt * 2.2);
+      }
+    }
   }
 
   function drawBackground() {
@@ -478,12 +560,54 @@
     ctx.restore();
   }
 
+  function drawRelayNode(node, isNearby) {
+    ctx.save();
+    ctx.translate(node.x, node.y - 48);
+
+    // Outer status ring
+    const ringRadius = 20 + (node.active ? Math.sin(engine.ambientTime * 4) * 2.5 : 0) + node.pulse * 12;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = node.active ? node.color : "rgba(245, 239, 230, 0.25)";
+    ctx.lineWidth = node.active ? 3 : 1.5;
+    ctx.stroke();
+
+    // Node core orb
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.fillStyle = node.active ? node.color : "#2a201b";
+    ctx.fill();
+    ctx.strokeStyle = node.color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Status label
+    ctx.textAlign = "center";
+    ctx.font = "700 13px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = node.active ? node.color : "rgba(245, 239, 230, 0.55)";
+    ctx.fillText(`${node.label} • ${node.active ? "ACTIVE" : "INACTIVE"}`, 0, -28);
+
+    if (isNearby && engine.state === GameState.PLAYING) {
+      ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = "#e9c46a";
+      ctx.fillText("Press Space", 0, 34);
+    }
+
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawStageLights();
     drawWoodenPlatforms();
     drawMarimba(250, 455, 0.9, false);
     drawMarimba(LOGICAL_WIDTH - 250, 455, 0.9, true);
+
+    const nearby = getNearbyRelayNode();
+    for (const node of relayNodes) {
+      drawRelayNode(node, nearby === node);
+    }
+
     drawMusicalDecorations();
 
     if (engine.state === GameState.MENU) {
