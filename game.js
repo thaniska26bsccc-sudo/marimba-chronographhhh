@@ -33,9 +33,17 @@
     maxY: 615,
   };
 
+  // Solid AABB colliders for stage objects (marimba instruments)
+  const solidObjects = [
+    { x: 250 - 110, y: 445, w: 220, h: 55 },
+    { x: LOGICAL_WIDTH - 250 - 110, y: 445, w: 220, h: 55 },
+  ];
+
   const player = {
     x: LOGICAL_WIDTH / 2,
     y: 525,
+    halfW: 16,
+    halfH: 10,
     speed: 320,
     facing: 1,
     walkCycle: 0,
@@ -202,6 +210,10 @@
     });
   }
 
+  function overlapsAABB(ax, ay, aw, ah, bx, by, bw, bh) {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  }
+
   function updatePlayer(dt) {
     let dx = 0;
     let dy = 0;
@@ -221,8 +233,30 @@
         player.facing = dx > 0 ? 1 : -1;
       }
 
+      // Move and resolve X-axis collisions
       player.x = Math.max(STAGE_BOUNDS.minX, Math.min(STAGE_BOUNDS.maxX, player.x + dx * player.speed * dt));
+      for (const obj of solidObjects) {
+        if (overlapsAABB(player.x - player.halfW, player.y - player.halfH, player.halfW * 2, player.halfH * 2, obj.x, obj.y, obj.w, obj.h)) {
+          if (dx > 0) {
+            player.x = obj.x - player.halfW;
+          } else if (dx < 0) {
+            player.x = obj.x + obj.w + player.halfW;
+          }
+        }
+      }
+
+      // Move and resolve Y-axis collisions
       player.y = Math.max(STAGE_BOUNDS.minY, Math.min(STAGE_BOUNDS.maxY, player.y + dy * player.speed * dt));
+      for (const obj of solidObjects) {
+        if (overlapsAABB(player.x - player.halfW, player.y - player.halfH, player.halfW * 2, player.halfH * 2, obj.x, obj.y, obj.w, obj.h)) {
+          if (dy > 0) {
+            player.y = obj.y - player.halfH;
+          } else if (dy < 0) {
+            player.y = obj.y + obj.h + player.halfH;
+          }
+        }
+      }
+
       player.walkCycle += dt * 12;
     } else {
       player.walkCycle = 0;
