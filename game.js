@@ -90,8 +90,12 @@
       color: "#4cc9f0",
       x: 250,
       y: 455,
+      targetBeat: 0,
+      synced: false,
       active: false,
       pulse: 0,
+      feedbackType: "",
+      feedbackTimer: 0,
     },
     {
       id: "right",
@@ -100,8 +104,12 @@
       color: "#f72585",
       x: LOGICAL_WIDTH - 250,
       y: 455,
+      targetBeat: 2,
+      synced: false,
       active: false,
       pulse: 0,
+      feedbackType: "",
+      feedbackTimer: 0,
     },
   ];
 
@@ -204,7 +212,10 @@
     player.isMoving = false;
     for (const node of relayNodes) {
       node.active = false;
+      node.synced = false;
       node.pulse = 0;
+      node.feedbackType = "";
+      node.feedbackTimer = 0;
     }
     lapHands[0].angle = 0;
     lapHands[0].active = false;
@@ -219,25 +230,30 @@
     setState(GameState.PLAYING);
   }
 
-  function evaluateBeatTiming() {
+  function evaluateRelaySync(node) {
     const dist = Math.min(masterBeat.phase, 1 - masterBeat.phase);
-    if (dist <= 0.15) {
-      masterBeat.lastJudgement = "PERFECT!";
+    const nearestBeat = masterBeat.phase > 0.5 ? (masterBeat.beatCount + 1) % 4 : masterBeat.beatCount % 4;
+    const onTime = dist <= 0.28;
+    const rightBeat = nearestBeat === node.targetBeat;
+
+    if (onTime && rightBeat) {
+      node.synced = true;
+      node.feedbackType = "correct";
+      node.feedbackTimer = 0.85;
+      masterBeat.lastJudgement = `SYNCED! (BEAT ${node.targetBeat + 1})`;
       masterBeat.judgementColor = "#4cc9f0";
-      engine.score += 150;
-      engine.combo += 1;
-    } else if (dist <= 0.28) {
-      masterBeat.lastJudgement = "GOOD";
-      masterBeat.judgementColor = "#e9c46a";
-      engine.score += 75;
+      engine.score += 200;
       engine.combo += 1;
     } else {
-      masterBeat.lastJudgement = "OFF-BEAT";
-      masterBeat.judgementColor = "#e76f51";
-      engine.score += 25;
+      node.feedbackType = "incorrect";
+      node.feedbackTimer = 0.85;
+      masterBeat.lastJudgement = !rightBeat
+        ? `WRONG BEAT! (NEED ${node.targetBeat + 1})`
+        : "OFF-BEAT!";
+      masterBeat.judgementColor = "#e63946";
       engine.combo = 0;
     }
-    masterBeat.judgementTimer = 0.85;
+    masterBeat.judgementTimer = 0.95;
   }
 
   function toggleRelayNode(node) {
@@ -251,7 +267,7 @@
       hand.active = node.active;
     }
 
-    evaluateBeatTiming();
+    evaluateRelaySync(node);
   }
 
   function getNearbyRelayNode() {
@@ -419,6 +435,9 @@
     for (const node of relayNodes) {
       if (node.pulse > 0) {
         node.pulse = Math.max(0, node.pulse - dt * 2.2);
+      }
+      if (node.feedbackTimer > 0) {
+        node.feedbackTimer = Math.max(0, node.feedbackTimer - dt);
       }
     }
     if (player.swingTimer > 0) {
@@ -670,6 +689,28 @@
     ctx.restore();
   }
 
+  function drawSyncProgress() {
+    const syncedCount = relayNodes.filter((n) => n.synced).length;
+    const total = relayNodes.length;
+    const barW = 220;
+    const barH = 10;
+    const x = LOGICAL_WIDTH / 2 - barW / 2;
+    const y = 138;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(245, 239, 230, 0.15)";
+    ctx.fillRect(x, y, barW, barH);
+
+    ctx.fillStyle = syncedCount === total ? "#4cc9f0" : "#e9c46a";
+    ctx.fillRect(x, y, (barW * syncedCount) / total, barH);
+
+    ctx.textAlign = "center";
+    ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#f5efe6";
+    ctx.fillText(`RELAY SYNC: ${syncedCount}/${total}`, LOGICAL_WIDTH / 2, y + 24);
+    ctx.restore();
+  }
+
   function drawHUD() {
     ctx.fillStyle = "#f5efe6";
     ctx.font = "600 20px 'Segoe UI', system-ui, sans-serif";
@@ -799,11 +840,23 @@
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Status label
+    // Status label with staggered target beat
     ctx.textAlign = "center";
     ctx.font = "700 13px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillStyle = node.active ? node.color : "rgba(245, 239, 230, 0.55)";
-    ctx.fillText(`${node.label} • ${node.active ? "ACTIVE" : "INACTIVE"}`, 0, -28);
+    ctx.fillStyle = node.synced ? "#4cc9f0" : node.active ? node.color : "rgba(245, 239, 230, 0.55)";
+    const syncTag = node.synced ? "SYNCED" : `BEAT ${node.targetBeat + 1}`;
+    ctx.fillText(`${node.label} • ${syncTag}`, 0, -28);
+
+    // Visual feedback ring on correct/incorrect activation
+    if (node.feedbackTimer > 0) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 26 + (1 - node.feedbackTimer) * 18, 0, Math.PI * 2);
+      ctx.strokeStyle = node.feedbackType === "correct" ? "#4cc9f0" : "#e63946";
+      ctx.lineWidth = 3;
+      ctx.globalAlpha = Math.min(1, node.feedbackTimer * 1.5);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
 
     if (isNearby && engine.state === GameState.PLAYING) {
       ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
@@ -839,6 +892,7 @@
     drawPlayer();
     drawHUD();
     drawBeatIndicator();
+    drawSyncProgress();
 
     if (engine.state === GameState.PAUSED) {
       drawOverlay("PAUSED", "Press P / Esc to resume  |  R to restart");
