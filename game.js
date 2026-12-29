@@ -283,6 +283,11 @@
     maxCrystalPos: 112,
   };
 
+  const dampeners = [
+    { x: 310, y: 505, radius: 68, targetBeat: 1, state: "idle", timer: 0 },
+    { x: LOGICAL_WIDTH - 310, y: 505, radius: 68, targetBeat: 3, state: "idle", timer: 0 },
+  ];
+
   function setupLevel(level) {
     engine.currentLevel = level;
     masterBeat.bpm = level === 1 ? 100 : 115;
@@ -293,6 +298,10 @@
     tiltingBeam.crystalPos = 0;
     tiltingBeam.crystalVel = 0;
     tiltingBeam.balance = 0;
+    for (const d of dampeners) {
+      d.state = "idle";
+      d.timer = 0;
+    }
 
     if (level === 1) {
       relayNodes.length = 0;
@@ -360,8 +369,26 @@
     setState(GameState.PLAYING);
   }
 
+  function isPlayerInDampener() {
+    if (engine.currentLevel < 2) return false;
+    return dampeners.some(
+      (d) => d.state === "active" && Math.hypot(player.x - d.x, player.y - d.y) <= d.radius
+    );
+  }
+
   function evaluateRelaySync(node) {
     if (relayChallenge.completed) return;
+
+    if (isPlayerInDampener()) {
+      node.feedbackType = "incorrect";
+      node.feedbackTimer = 0.85;
+      masterBeat.lastJudgement = "DAMPENER INTERFERENCE!";
+      masterBeat.judgementColor = "#e63946";
+      masterBeat.judgementTimer = 0.95;
+      engine.combo = 0;
+      playErrorTone();
+      return;
+    }
 
     const expectedNodeId = relayChallenge.sequence[relayChallenge.expectedIndex];
     if (node.id !== expectedNodeId) {
@@ -639,6 +666,19 @@
 
       if (Math.abs(tiltingBeam.angle) > tiltingBeam.maxTilt || Math.abs(tiltingBeam.crystalPos) > tiltingBeam.maxCrystalPos) {
         setState(GameState.GAME_OVER);
+      }
+
+      // Update off-beat acoustic dampeners
+      const currentBeat = masterBeat.beatCount % 4;
+      for (const d of dampeners) {
+        const warningBeat = (d.targetBeat + 3) % 4;
+        if (currentBeat === d.targetBeat && masterBeat.phase < 0.7) {
+          d.state = "active";
+        } else if (currentBeat === warningBeat) {
+          d.state = "warning";
+        } else {
+          d.state = "idle";
+        }
       }
     }
 
@@ -1205,6 +1245,36 @@
     ctx.restore();
   }
 
+  function drawDampeners() {
+    if (engine.currentLevel < 2) return;
+
+    ctx.save();
+    for (const d of dampeners) {
+      if (d.state === "idle") continue;
+
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.radius, 0, Math.PI * 2);
+      if (d.state === "warning") {
+        ctx.strokeStyle = "rgba(233, 196, 106, 0.75)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.textAlign = "center";
+        ctx.font = "700 14px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillStyle = "#e9c46a";
+        ctx.fillText("! DAMPENER !", d.x, d.y - d.radius - 8);
+      } else if (d.state === "active") {
+        ctx.fillStyle = "rgba(230, 57, 70, 0.25)";
+        ctx.fill();
+        ctx.strokeStyle = "#e63946";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawTiltingBeam() {
     if (engine.currentLevel < 2) return;
 
@@ -1254,6 +1324,7 @@
     drawBackground();
     drawStageLights();
     drawWoodenPlatforms();
+    drawDampeners();
     for (const node of relayNodes) {
       drawMarimba(node.x, node.y, engine.currentLevel >= 2 ? 0.78 : 0.9, node.x > LOGICAL_WIDTH / 2);
     }
