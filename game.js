@@ -1010,9 +1010,38 @@
 
     ctx.textAlign = "right";
     ctx.fillStyle = "#f5efe6";
-    ctx.fillText(`COMBO: ${engine.combo}x`, LOGICAL_WIDTH - 36, 36);
+    ctx.fillText(`STATUS: ${engine.state}`, LOGICAL_WIDTH - 36, 36);
     ctx.fillStyle = "#4cc9f0";
-    ctx.fillText(`ACTIVATIONS: ${engine.successfulActivations}`, LOGICAL_WIDTH - 36, 60);
+    ctx.fillText(`COMBO: ${engine.combo}x  |  ACT: ${engine.successfulActivations}`, LOGICAL_WIDTH - 36, 60);
+
+    // Crystal balance meter, beam tilt indicator, and acoustic dampener warning (Level 2+)
+    if (engine.currentLevel >= 2) {
+      const bx = LOGICAL_WIDTH - 236;
+      const by = 82;
+      const bw = 200;
+      const bh = 8;
+
+      ctx.textAlign = "right";
+      ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+      const tiltDeg = ((tiltingBeam.angle * 180) / Math.PI).toFixed(1);
+      ctx.fillStyle = Math.abs(tiltingBeam.balance) > 0.7 ? "#e63946" : "#e9c46a";
+      ctx.fillText(`CRYSTAL BALANCE   TILT: ${tiltDeg}°`, LOGICAL_WIDTH - 36, by - 4);
+
+      ctx.fillStyle = "rgba(245, 239, 230, 0.18)";
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = "rgba(76, 201, 240, 0.45)";
+      ctx.fillRect(bx + bw / 2 - 14, by, 28, bh);
+
+      const markerX = bx + bw / 2 + tiltingBeam.balance * (bw / 2 - 6);
+      ctx.fillStyle = Math.abs(tiltingBeam.balance) > 0.7 ? "#e63946" : "#4cc9f0";
+      ctx.fillRect(markerX - 4, by - 2, 8, bh + 4);
+
+      const hasActive = dampeners.some((d) => d.state === "active");
+      const hasWarning = dampeners.some((d) => d.state === "warning");
+      ctx.fillStyle = hasActive ? "#e63946" : hasWarning ? "#e9c46a" : "#80ed99";
+      const dampText = hasActive ? "DAMPENER: ACTIVE!" : hasWarning ? "DAMPENER: WARNING!" : "DAMPENER: CLEAR";
+      ctx.fillText(dampText, LOGICAL_WIDTH - 36, by + 26);
+    }
   }
 
   function drawButton(btn, bgColor, textColor) {
