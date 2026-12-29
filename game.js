@@ -176,6 +176,34 @@
     osc.stop(now + 0.09);
   }
 
+  function playSuccessChord(baseFreq) {
+    playMarimbaNote(baseFreq);
+    playMarimbaNote(baseFreq * 1.5);
+  }
+
+  function playErrorTone() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass || !audioCtx) return;
+    if (audioCtx.state === "suspended") return;
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(145, now);
+    osc.frequency.exponentialRampToValueAtTime(95, now + 0.22);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.14, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
   // Ambient floating dust motes / fireflies for adventure-game atmosphere
   const motes = Array.from({ length: 28 }, (_, i) => ({
     x: ((i * 197) % LOGICAL_WIDTH),
@@ -244,6 +272,7 @@
       masterBeat.judgementColor = "#4cc9f0";
       engine.score += 200;
       engine.combo += 1;
+      playSuccessChord(node.pitchHz);
     } else {
       node.feedbackType = "incorrect";
       node.feedbackTimer = 0.85;
@@ -252,6 +281,7 @@
         : "OFF-BEAT!";
       masterBeat.judgementColor = "#e63946";
       engine.combo = 0;
+      playErrorTone();
     }
     masterBeat.judgementTimer = 0.95;
   }
@@ -260,7 +290,6 @@
     node.active = !node.active;
     node.pulse = 1;
     player.swingTimer = 0.25;
-    playMarimbaNote(node.pitchHz);
 
     const hand = lapHands.find((h) => h.nodeId === node.id);
     if (hand) {
@@ -820,11 +849,28 @@
   }
 
   function drawRelayNode(node, isNearby) {
+    const isTargetBeat = masterBeat.beatCount % 4 === node.targetBeat;
+    const beatBoost = isTargetBeat ? masterBeat.pulse * 8 : 0;
+
     ctx.save();
     ctx.translate(node.x, node.y - 48);
 
+    // Glowing aura when synced, active, or on its target beat
+    if (node.synced || node.active || isTargetBeat) {
+      const auraRadius = 32 + beatBoost + node.pulse * 14;
+      const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, auraRadius);
+      aura.addColorStop(0, node.color);
+      aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.globalAlpha = node.synced ? 0.5 : isTargetBeat ? 0.35 : 0.22;
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
     // Outer status ring
-    const ringRadius = 20 + (node.active ? Math.sin(engine.ambientTime * 4) * 2.5 : 0) + node.pulse * 12;
+    const ringRadius = 20 + (node.active ? Math.sin(engine.ambientTime * 4) * 2.5 : 0) + beatBoost * 0.5 + node.pulse * 12;
     ctx.beginPath();
     ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
     ctx.strokeStyle = node.active ? node.color : "rgba(245, 239, 230, 0.25)";
@@ -867,12 +913,29 @@
     ctx.restore();
   }
 
+  function drawSyncEffects() {
+    if (!relayNodes.every((n) => n.synced)) return;
+
+    ctx.save();
+    for (const node of relayNodes) {
+      ctx.beginPath();
+      ctx.moveTo(node.x, node.y - 48);
+      ctx.quadraticCurveTo(LOGICAL_WIDTH / 2, 340, LOGICAL_WIDTH / 2, 290);
+      ctx.strokeStyle = node.color;
+      ctx.lineWidth = 2.5 + masterBeat.pulse * 2;
+      ctx.globalAlpha = 0.45 + masterBeat.pulse * 0.35;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawStageLights();
     drawWoodenPlatforms();
     drawMarimba(250, 455, 0.9, false);
     drawMarimba(LOGICAL_WIDTH - 250, 455, 0.9, true);
+    drawSyncEffects();
 
     const nearby = getNearbyRelayNode();
     for (const node of relayNodes) {
