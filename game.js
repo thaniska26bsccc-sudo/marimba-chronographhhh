@@ -25,6 +25,7 @@
     score: 0,
     combo: 0,
     successfulActivations: 0,
+    selectedNodeIndex: 0,
     dialAngle: 0,
     dpr: 1,
   };
@@ -59,6 +60,8 @@
     ArrowRight: false,
     ArrowUp: false,
     ArrowDown: false,
+    KeyA: false,
+    KeyD: false,
   };
 
   // Split lap-hand mechanic: two independent chronograph hands linked to the two relay nodes
@@ -512,9 +515,9 @@
     } else if (engine.state === GameState.PAUSED) {
       setState(GameState.PLAYING);
     } else if (engine.state === GameState.PLAYING) {
-      const nearby = getNearbyRelayNode();
-      if (nearby) {
-        toggleRelayNode(nearby);
+      const target = getNearbyRelayNode() || relayNodes[engine.selectedNodeIndex];
+      if (target) {
+        toggleRelayNode(target);
       }
     }
   }
@@ -547,6 +550,11 @@
         toggleRelayNode(relayNodes[1]);
       } else if (event.code === "KeyT" && engine.state === GameState.PLAYING) {
         tutorial.visible = !tutorial.visible;
+      } else if ((event.code === "KeyE" || event.code === "Tab") && engine.state === GameState.PLAYING) {
+        event.preventDefault();
+        engine.selectedNodeIndex = (engine.selectedNodeIndex + 1) % relayNodes.length;
+      } else if (event.code === "KeyQ" && engine.state === GameState.PLAYING) {
+        engine.selectedNodeIndex = (engine.selectedNodeIndex - 1 + relayNodes.length) % relayNodes.length;
       }
     });
 
@@ -652,7 +660,8 @@
       const leftSynced = relayNodes.filter((n) => n.x < LOGICAL_WIDTH / 2 && n.synced).length;
       const rightSynced = relayNodes.filter((n) => n.x > LOGICAL_WIDTH / 2 && n.synced).length;
       const playerCounterBalance = ((player.x - LOGICAL_WIDTH / 2) / 500) * 0.12;
-      const targetTilt = (rightSynced - leftSynced) * 0.12 + playerCounterBalance + Math.sin(engine.ambientTime * 1.4) * 0.04;
+      const manualTilt = (keys.KeyD ? 0.18 : 0) - (keys.KeyA ? 0.18 : 0);
+      const targetTilt = (rightSynced - leftSynced) * 0.12 + playerCounterBalance + manualTilt + Math.sin(engine.ambientTime * 1.4) * 0.04;
 
       tiltingBeam.angularVelocity += (targetTilt - tiltingBeam.angle) * 6 * dt;
       tiltingBeam.angularVelocity *= 0.92;
@@ -1244,7 +1253,7 @@
       ? `LEVEL ${engine.currentLevel} COMPLETE! HARMONY ACHIEVED!`
       : engine.currentLevel === 1
       ? "LEVEL 1  |  Move: Arrow Keys  |  Activate: Space or Click  |  Match C4 on Beat 1 & G4 on Beat 3"
-      : "LEVEL 2  |  Sync C4→E4→G4→C5 on Beats 1–4  |  Counter-balance Crystal  |  Avoid Red Dampeners";
+      : "LEVEL 2  |  Move: Arrows  |  Switch Node: Q/E/Tab  |  Activate: Space/Click  |  Tilt Beam: A/D";
     ctx.fillText(text, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT - 22);
     ctx.restore();
   }
