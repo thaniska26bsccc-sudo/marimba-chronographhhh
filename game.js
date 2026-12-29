@@ -47,6 +47,7 @@
     speed: 320,
     facing: 1,
     walkCycle: 0,
+    swingTimer: 0,
     isMoving: false,
   };
 
@@ -154,6 +155,7 @@
   function toggleRelayNode(node) {
     node.active = !node.active;
     node.pulse = 1;
+    player.swingTimer = 0.25;
     playMarimbaNote(node.pitchHz);
     if (node.active) {
       engine.score += 100;
@@ -163,6 +165,29 @@
 
   function getNearbyRelayNode() {
     return relayNodes.find((node) => Math.hypot(player.x - node.x, player.y - node.y) <= 105) || null;
+  }
+
+  function getClickedRelayNode(logicalX, logicalY) {
+    return relayNodes.find((node) => Math.hypot(logicalX - node.x, logicalY - (node.y - 25)) <= 70) || null;
+  }
+
+  function handleCanvasClick(event) {
+    if (engine.state !== GameState.PLAYING) {
+      handlePrimaryAction();
+      return;
+    }
+
+    const rect = canvas.getBoundingClientRect();
+    const logicalX = ((event.clientX - rect.left) / rect.width) * LOGICAL_WIDTH;
+    const logicalY = ((event.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT;
+
+    const clickedNode = getClickedRelayNode(logicalX, logicalY);
+    if (clickedNode) {
+      player.facing = clickedNode.x >= player.x ? 1 : -1;
+      toggleRelayNode(clickedNode);
+    } else {
+      handlePrimaryAction();
+    }
   }
 
   function handlePrimaryAction() {
@@ -181,7 +206,7 @@
   function bindEvents() {
     window.addEventListener("resize", initCanvas);
 
-    canvas.addEventListener("click", handlePrimaryAction);
+    canvas.addEventListener("click", handleCanvasClick);
 
     window.addEventListener("keydown", (event) => {
       if (event.code in keys) {
@@ -279,6 +304,9 @@
       if (node.pulse > 0) {
         node.pulse = Math.max(0, node.pulse - dt * 2.2);
       }
+    }
+    if (player.swingTimer > 0) {
+      player.swingTimer = Math.max(0, player.swingTimer - dt);
     }
   }
 
@@ -577,7 +605,8 @@
     // Mallet held in hand
     ctx.save();
     ctx.translate(12, -32 - bob);
-    ctx.rotate(-0.45 + (player.isMoving ? Math.sin(player.walkCycle) * 0.15 : 0));
+    const swingAngle = player.swingTimer > 0 ? Math.sin((player.swingTimer / 0.25) * Math.PI) * 0.85 : 0;
+    ctx.rotate(-0.45 + swingAngle + (player.isMoving ? Math.sin(player.walkCycle) * 0.15 : 0));
     ctx.strokeStyle = "#d4a373";
     ctx.lineWidth = 3.5;
     ctx.beginPath();
