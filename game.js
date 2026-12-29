@@ -19,11 +19,21 @@
     state: GameState.MENU,
     lastTimestamp: 0,
     elapsedTime: 0,
+    ambientTime: 0,
     score: 0,
     combo: 0,
     dialAngle: 0,
     dpr: 1,
   };
+
+  // Ambient floating dust motes / fireflies for adventure-game atmosphere
+  const motes = Array.from({ length: 28 }, (_, i) => ({
+    x: ((i * 197) % LOGICAL_WIDTH),
+    y: ((i * 131) % (LOGICAL_HEIGHT - 160)) + 40,
+    radius: 1.2 + (i % 3) * 0.7,
+    speed: 10 + (i % 5) * 4,
+    phase: i * 0.8,
+  }));
 
   /**
    * Configures the canvas backing store for crisp high-DPI rendering
@@ -78,6 +88,8 @@
   }
 
   function update(dt) {
+    engine.ambientTime += dt;
+
     if (engine.state !== GameState.PLAYING) {
       return;
     }
@@ -88,18 +100,165 @@
   }
 
   function drawBackground() {
-    const grad = ctx.createRadialGradient(
-      LOGICAL_WIDTH / 2,
-      LOGICAL_HEIGHT / 2,
-      80,
-      LOGICAL_WIDTH / 2,
-      LOGICAL_HEIGHT / 2,
-      LOGICAL_WIDTH * 0.7
-    );
-    grad.addColorStop(0, "#241b16");
-    grad.addColorStop(1, "#120d0b");
+    // Deep night-sky amphitheater backdrop
+    const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+    grad.addColorStop(0, "#0b0910");
+    grad.addColorStop(0.55, "#17111a");
+    grad.addColorStop(1, "#120c0a");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    // Distant amphitheater stone arches
+    ctx.save();
+    ctx.strokeStyle = "rgba(212, 163, 115, 0.08)";
+    ctx.fillStyle = "rgba(20, 15, 22, 0.65)";
+    ctx.lineWidth = 2;
+    const archCount = 7;
+    const archWidth = LOGICAL_WIDTH / archCount;
+    for (let i = 0; i < archCount; i++) {
+      const x = i * archWidth;
+      ctx.beginPath();
+      ctx.moveTo(x + 14, 480);
+      ctx.lineTo(x + 14, 210);
+      ctx.arc(x + archWidth / 2, 210, archWidth / 2 - 14, Math.PI, 0, false);
+      ctx.lineTo(x + archWidth - 14, 480);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawStageLights() {
+    const sway = Math.sin(engine.ambientTime * 0.7) * 35;
+    const beams = [
+      { x: 240, targetX: 340 + sway, color: "rgba(233, 196, 106, 0.10)" },
+      { x: LOGICAL_WIDTH / 2, targetX: LOGICAL_WIDTH / 2 - sway * 0.4, color: "rgba(231, 111, 81, 0.11)" },
+      { x: LOGICAL_WIDTH - 240, targetX: LOGICAL_WIDTH - 340 - sway, color: "rgba(233, 196, 106, 0.10)" },
+    ];
+
+    ctx.save();
+    for (const beam of beams) {
+      const grad = ctx.createLinearGradient(beam.x, 0, beam.targetX, 580);
+      grad.addColorStop(0, beam.color);
+      grad.addColorStop(1, "rgba(233, 196, 106, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(beam.x - 18, 0);
+      ctx.lineTo(beam.x + 18, 0);
+      ctx.lineTo(beam.targetX + 170, 580);
+      ctx.lineTo(beam.targetX - 170, 580);
+      ctx.closePath();
+      ctx.fill();
+
+      // Overhead light fixture
+      ctx.fillStyle = "#2b211c";
+      ctx.fillRect(beam.x - 16, 0, 32, 14);
+      ctx.beginPath();
+      ctx.arc(beam.x, 14, 7, 0, Math.PI);
+      ctx.fillStyle = "#e9c46a";
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawWoodenPlatforms() {
+    const tiers = [
+      { x: 80, y: 590, w: 1120, h: 130, topColor: "#4a2c1d", frontColor: "#2d1a11" },
+      { x: 190, y: 525, w: 900, h: 65, topColor: "#5c3724", frontColor: "#382115" },
+      { x: 350, y: 470, w: 580, h: 55, topColor: "#6e422b", frontColor: "#432719" },
+    ];
+
+    ctx.save();
+    for (const tier of tiers) {
+      // Platform front face
+      ctx.fillStyle = tier.frontColor;
+      ctx.fillRect(tier.x, tier.y + 14, tier.w, tier.h - 14);
+
+      // Platform top deck
+      ctx.fillStyle = tier.topColor;
+      ctx.fillRect(tier.x - 8, tier.y, tier.w + 16, 16);
+
+      // Warm rim highlight
+      ctx.fillStyle = "rgba(233, 196, 106, 0.28)";
+      ctx.fillRect(tier.x - 8, tier.y, tier.w + 16, 2);
+
+      // Plank seams
+      ctx.strokeStyle = "rgba(18, 10, 6, 0.45)";
+      ctx.lineWidth = 1.5;
+      const plankStep = 70;
+      for (let px = tier.x + plankStep; px < tier.x + tier.w; px += plankStep) {
+        ctx.beginPath();
+        ctx.moveTo(px, tier.y + 16);
+        ctx.lineTo(px, tier.y + tier.h);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawMarimba(x, y, scale, flip = false) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(flip ? -scale : scale, scale);
+
+    // Frame legs
+    ctx.fillStyle = "#2b1810";
+    ctx.fillRect(-115, 16, 10, 56);
+    ctx.fillRect(105, 16, 10, 56);
+    ctx.fillRect(-122, 12, 244, 10);
+
+    // Brass resonator tubes
+    const barCount = 11;
+    for (let i = 0; i < barCount; i++) {
+      const bx = -102 + i * 19;
+      const tubeLen = 46 - i * 2.4;
+      ctx.fillStyle = "#b58342";
+      ctx.fillRect(bx + 3, 22, 9, tubeLen);
+      ctx.fillStyle = "rgba(255, 232, 179, 0.35)";
+      ctx.fillRect(bx + 4, 22, 2, tubeLen);
+    }
+
+    // Rosewood tone bars
+    for (let i = 0; i < barCount; i++) {
+      const bx = -105 + i * 19;
+      const barH = 14;
+      ctx.fillStyle = i % 2 === 0 ? "#8c3b2b" : "#a44a36";
+      ctx.fillRect(bx, 0, 15, barH);
+      ctx.fillStyle = "rgba(245, 239, 230, 0.25)";
+      ctx.fillRect(bx + 1, 1, 13, 2);
+    }
+
+    ctx.restore();
+  }
+
+  function drawMusicalDecorations() {
+    ctx.save();
+    // Floating golden dust motes
+    for (const mote of motes) {
+      const yOffset = Math.sin(engine.ambientTime * 1.1 + mote.phase) * 10;
+      const alpha = 0.25 + 0.25 * Math.sin(engine.ambientTime * 1.8 + mote.phase);
+      ctx.beginPath();
+      ctx.arc(mote.x, mote.y + yOffset, mote.radius, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(233, 196, 106, ${alpha.toFixed(2)})`;
+      ctx.fill();
+    }
+
+    // Subtle decorative musical notes near the upper corners
+    const notes = [
+      { x: 115, y: 150, symbol: "♪", phase: 0 },
+      { x: 165, y: 115, symbol: "♫", phase: 1.4 },
+      { x: LOGICAL_WIDTH - 120, y: 145, symbol: "♫", phase: 2.2 },
+      { x: LOGICAL_WIDTH - 170, y: 110, symbol: "♪", phase: 0.7 },
+    ];
+    ctx.font = "600 26px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    for (const note of notes) {
+      const floatY = Math.sin(engine.ambientTime * 1.3 + note.phase) * 6;
+      ctx.fillStyle = "rgba(212, 163, 115, 0.35)";
+      ctx.fillText(note.symbol, note.x, note.y + floatY);
+    }
+    ctx.restore();
   }
 
   function drawChronographDial(cx, cy, radius) {
@@ -176,14 +335,19 @@
 
   function render() {
     drawBackground();
+    drawStageLights();
+    drawWoodenPlatforms();
+    drawMarimba(250, 455, 0.9, false);
+    drawMarimba(LOGICAL_WIDTH - 250, 455, 0.9, true);
+    drawMusicalDecorations();
 
     if (engine.state === GameState.MENU) {
-      drawChronographDial(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2, 190);
+      drawChronographDial(LOGICAL_WIDTH / 2, 290, 155);
       drawOverlay("MARIMBA CHRONOGRAPH", "Click or press Space to start");
       return;
     }
 
-    drawChronographDial(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2, 190);
+    drawChronographDial(LOGICAL_WIDTH / 2, 290, 155);
     drawHUD();
 
     if (engine.state === GameState.PAUSED) {
