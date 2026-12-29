@@ -113,6 +113,32 @@
     },
   ];
 
+  const tutorial = {
+    visible: true,
+    step: 0,
+    moved: false,
+    activated: false,
+    splitUsed: false,
+    steps: [
+      {
+        title: "1/4 • MOVEMENT",
+        text: "Use Arrow Keys (← ↑ ↓ →) to move across the stage.",
+      },
+      {
+        title: "2/4 • RELAY ACTIVATION",
+        text: "Walk to a marimba & press Space, or Click any node to strike it.",
+      },
+      {
+        title: "3/4 • SPLIT LAP-HANDS",
+        text: "Each node controls its own chronograph hand (or press 1 / 2).",
+      },
+      {
+        title: "4/4 • MASTER BEAT SYNC",
+        text: "Watch the 4-beat bar: sync C4 on Beat 1 & G4 on Beat 3!",
+      },
+    ],
+  };
+
   const masterBeat = {
     bpm: 100,
     beatInterval: 60 / 100,
@@ -255,6 +281,10 @@
     masterBeat.pulse = 0;
     masterBeat.lastJudgement = "";
     masterBeat.judgementTimer = 0;
+    tutorial.step = 0;
+    tutorial.moved = false;
+    tutorial.activated = false;
+    tutorial.splitUsed = false;
     setState(GameState.PLAYING);
   }
 
@@ -294,6 +324,11 @@
     const hand = lapHands.find((h) => h.nodeId === node.id);
     if (hand) {
       hand.active = node.active;
+    }
+
+    tutorial.activated = true;
+    if (lapHands.some((h) => h.active)) {
+      tutorial.splitUsed = true;
     }
 
     evaluateRelaySync(node);
@@ -365,6 +400,8 @@
         toggleRelayNode(relayNodes[0]);
       } else if (event.code === "Digit2" && engine.state === GameState.PLAYING) {
         toggleRelayNode(relayNodes[1]);
+      } else if (event.code === "KeyT" && engine.state === GameState.PLAYING) {
+        tutorial.visible = !tutorial.visible;
       }
     });
 
@@ -390,6 +427,7 @@
     player.isMoving = dx !== 0 || dy !== 0;
 
     if (player.isMoving) {
+      tutorial.moved = true;
       const len = Math.hypot(dx, dy);
       dx /= len;
       dy /= len;
@@ -460,6 +498,11 @@
       }
     }
     updatePlayer(dt);
+
+    // Advance interactive tutorial steps
+    if (tutorial.step === 0 && tutorial.moved) tutorial.step = 1;
+    if (tutorial.step === 1 && tutorial.activated) tutorial.step = 2;
+    if (tutorial.step === 2 && tutorial.splitUsed) tutorial.step = 3;
 
     for (const node of relayNodes) {
       if (node.pulse > 0) {
@@ -930,6 +973,33 @@
     ctx.restore();
   }
 
+  function drawTutorial() {
+    if (!tutorial.visible) return;
+
+    const current = tutorial.steps[tutorial.step];
+    const boxW = 420;
+    const boxH = 74;
+    const x = 32;
+    const y = 72;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 13, 11, 0.85)";
+    ctx.fillRect(x, y, boxW, boxH);
+    ctx.strokeStyle = "rgba(233, 196, 106, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, boxW, boxH);
+
+    ctx.textAlign = "left";
+    ctx.font = "700 13px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#e9c46a";
+    ctx.fillText(`TUTORIAL ${current.title}   (Press T to hide)`, x + 14, y + 24);
+
+    ctx.font = "400 13px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#f5efe6";
+    ctx.fillText(current.text, x + 14, y + 48);
+    ctx.restore();
+  }
+
   function drawLevel1Hints() {
     const allSynced = relayNodes.every((n) => n.synced);
     ctx.save();
@@ -970,6 +1040,7 @@
     drawHUD();
     drawBeatIndicator();
     drawSyncProgress();
+    drawTutorial();
     drawLevel1Hints();
 
     if (engine.state === GameState.PAUSED) {
