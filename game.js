@@ -409,7 +409,8 @@
     node.pulse = 1;
     player.swingTimer = 0.25;
 
-    const hand = lapHands.find((h) => h.nodeId === node.id);
+    const handIndex = node.x < LOGICAL_WIDTH / 2 ? 0 : 1;
+    const hand = lapHands[handIndex];
     if (hand) {
       hand.active = node.active;
     }
@@ -909,14 +910,21 @@
     ctx.fillStyle = "#f5efe6";
     ctx.fillText(`RELAY SYNC: ${syncedCount}/${total}`, LOGICAL_WIDTH / 2, y + 24);
 
-    // Per-node sequence progress
-    const c4Status = relayNodes[0].synced ? "C4: SYNCED" : "1. C4 (BEAT 1)";
-    const g4Status = relayNodes[1].synced ? "G4: SYNCED" : relayChallenge.expectedIndex === 1 ? "2. G4 (BEAT 3)" : "2. G4 (LOCKED)";
+    // Per-node sequence progress (supports any number of relay nodes)
     ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillStyle = relayNodes[0].synced ? "#4cc9f0" : "#e9c46a";
-    ctx.fillText(c4Status, LOGICAL_WIDTH / 2 - 65, y + 42);
-    ctx.fillStyle = relayNodes[1].synced ? "#f72585" : relayChallenge.expectedIndex === 1 ? "#e9c46a" : "rgba(245, 239, 230, 0.45)";
-    ctx.fillText(g4Status, LOGICAL_WIDTH / 2 + 65, y + 42);
+    const spacing = 120;
+    const startX = LOGICAL_WIDTH / 2 - ((total - 1) * spacing) / 2;
+    for (let i = 0; i < total; i++) {
+      const n = relayNodes[i];
+      const isNext = i === relayChallenge.expectedIndex;
+      const status = n.synced
+        ? `${n.label}: SYNCED`
+        : isNext
+        ? `${i + 1}. ${n.label} (BEAT ${n.targetBeat + 1})`
+        : `${i + 1}. ${n.label} (LOCKED)`;
+      ctx.fillStyle = n.synced ? n.color : isNext ? "#e9c46a" : "rgba(245, 239, 230, 0.45)";
+      ctx.fillText(status, startX + i * spacing, y + 42);
+    }
     ctx.restore();
   }
 
