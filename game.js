@@ -9,6 +9,7 @@
     MENU: "MENU",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
+    VICTORY: "VICTORY",
     GAME_OVER: "GAME_OVER",
   });
 
@@ -262,12 +263,22 @@
     engine.state = nextState;
   }
 
-  function startGame() {
+  const LEVEL_TIME_LIMIT = 45;
+
+  const uiButtons = {
+    retry: { x: LOGICAL_WIDTH / 2 - 195, y: 425, w: 175, h: 48, label: "RETRY" },
+    nextLevel: { x: LOGICAL_WIDTH / 2 + 20, y: 425, w: 195, h: 48, label: "LEVEL 2 →" },
+  };
+
+  function startGame(level = 1) {
+    engine.currentLevel = level;
     engine.elapsedTime = 0;
     engine.score = 0;
     engine.combo = 0;
     engine.successfulActivations = 0;
     engine.dialAngle = 0;
+    masterBeat.bpm = level === 1 ? 100 : 115;
+    masterBeat.beatInterval = 60 / masterBeat.bpm;
     player.x = LOGICAL_WIDTH / 2;
     player.y = 525;
     player.facing = 1;
@@ -328,6 +339,7 @@
         relayChallenge.completed = true;
         masterBeat.lastJudgement = "CHALLENGE COMPLETE! HARMONY!";
         engine.score += 500;
+        setState(GameState.VICTORY);
       } else {
         masterBeat.lastJudgement = `SYNCED! (BEAT ${node.targetBeat + 1})`;
         engine.score += 200;
@@ -375,15 +387,37 @@
     return relayNodes.find((node) => Math.hypot(logicalX - node.x, logicalY - (node.y - 25)) <= 70) || null;
   }
 
+  function isInsideButton(x, y, btn) {
+    return x >= btn.x && x <= btn.x + btn.w && y >= btn.y && y <= btn.y + btn.h;
+  }
+
   function handleCanvasClick(event) {
+    const rect = canvas.getBoundingClientRect();
+    const logicalX = ((event.clientX - rect.left) / rect.width) * LOGICAL_WIDTH;
+    const logicalY = ((event.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT;
+
+    if (engine.state === GameState.VICTORY) {
+      if (isInsideButton(logicalX, logicalY, uiButtons.retry)) {
+        startGame(engine.currentLevel);
+      } else if (isInsideButton(logicalX, logicalY, uiButtons.nextLevel)) {
+        startGame(engine.currentLevel + 1);
+      }
+      return;
+    }
+
+    if (engine.state === GameState.GAME_OVER) {
+      if (isInsideButton(logicalX, logicalY, uiButtons.retry)) {
+        startGame(engine.currentLevel);
+      } else {
+        startGame(engine.currentLevel);
+      }
+      return;
+    }
+
     if (engine.state !== GameState.PLAYING) {
       handlePrimaryAction();
       return;
     }
-
-    const rect = canvas.getBoundingClientRect();
-    const logicalX = ((event.clientX - rect.left) / rect.width) * LOGICAL_WIDTH;
-    const logicalY = ((event.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT;
 
     const clickedNode = getClickedRelayNode(logicalX, logicalY);
     if (clickedNode) {
@@ -507,6 +541,10 @@
     }
 
     engine.elapsedTime += dt;
+    if (engine.elapsedTime >= LEVEL_TIME_LIMIT && !relayChallenge.completed) {
+      setState(GameState.GAME_OVER);
+      return;
+    }
 
     // Master beat system
     masterBeat.timer += dt;
@@ -835,15 +873,40 @@
     ctx.font = "600 18px 'Segoe UI', system-ui, sans-serif";
     ctx.fillText(`SCORE: ${engine.score}`, 36, 60);
 
+    const timeLeft = Math.max(0, LEVEL_TIME_LIMIT - engine.elapsedTime);
     ctx.textAlign = "center";
-    ctx.fillStyle = "#d4a373";
-    ctx.fillText(`TIME: ${engine.elapsedTime.toFixed(1)}s`, LOGICAL_WIDTH / 2, 46);
+    ctx.fillStyle = timeLeft <= 10 ? "#e63946" : "#d4a373";
+    ctx.fillText(`TIME: ${timeLeft.toFixed(1)}s`, LOGICAL_WIDTH / 2, 46);
 
     ctx.textAlign = "right";
     ctx.fillStyle = "#f5efe6";
     ctx.fillText(`COMBO: ${engine.combo}x`, LOGICAL_WIDTH - 36, 36);
     ctx.fillStyle = "#4cc9f0";
     ctx.fillText(`ACTIVATIONS: ${engine.successfulActivations}`, LOGICAL_WIDTH - 36, 60);
+  }
+
+  function drawButton(btn, bgColor, textColor) {
+    ctx.save();
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
+    ctx.strokeStyle = "#e9c46a";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(btn.x, btn.y, btn.w, btn.h);
+
+    ctx.textAlign = "center";
+    ctx.font = "700 16px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = textColor;
+    ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + 30);
+    ctx.restore();
+  }
+
+  function drawVictoryScreen() {
+    drawOverlay(
+      `LEVEL ${engine.currentLevel} VICTORY!`,
+      `Score: ${engine.score}  |  Activations: ${engine.successfulActivations}`
+    );
+    drawButton(uiButtons.retry, "#2b1d19", "#f5efe6");
+    drawButton(uiButtons.nextLevel, "#4cc9f0", "#0e0b0a");
   }
 
   function drawOverlay(title, subtitle) {
@@ -1093,8 +1156,10 @@
 
     if (engine.state === GameState.PAUSED) {
       drawOverlay("PAUSED", "Press P / Esc to resume  |  R to restart");
+    } else if (engine.state === GameState.VICTORY) {
+      drawVictoryScreen();
     } else if (engine.state === GameState.GAME_OVER) {
-      drawOverlay("GAME OVER", `Final Score: ${engine.score}  |  Press Space or Click to retry`);
+      drawOverlay("TIME UP — TRY AGAIN", `Final Score: ${engine.score}  |  Press Space or Click to retry`);
     }
   }
 
