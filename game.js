@@ -270,15 +270,58 @@
     nextLevel: { x: LOGICAL_WIDTH / 2 + 20, y: 425, w: 195, h: 48, label: "LEVEL 2 →" },
   };
 
-  function startGame(level = 1) {
+  const tiltingBeam = {
+    x: LOGICAL_WIDTH / 2,
+    y: 405,
+    width: 240,
+    angle: 0,
+    crystalOffset: 0,
+    maxTilt: 0.42,
+  };
+
+  function setupLevel(level) {
     engine.currentLevel = level;
+    masterBeat.bpm = level === 1 ? 100 : 115;
+    masterBeat.beatInterval = 60 / masterBeat.bpm;
+
+    tiltingBeam.angle = 0;
+    tiltingBeam.crystalOffset = 0;
+
+    if (level === 1) {
+      relayNodes.length = 0;
+      relayNodes.push(
+        { id: "left", label: "C4", pitchHz: 261.63, color: "#4cc9f0", x: 250, y: 455, targetBeat: 0, synced: false, active: false, pulse: 0, feedbackType: "", feedbackTimer: 0 },
+        { id: "right", label: "G4", pitchHz: 392.0, color: "#f72585", x: LOGICAL_WIDTH - 250, y: 455, targetBeat: 2, synced: false, active: false, pulse: 0, feedbackType: "", feedbackTimer: 0 }
+      );
+      solidObjects.length = 0;
+      solidObjects.push(
+        { x: 250 - 110, y: 445, w: 220, h: 55 },
+        { x: LOGICAL_WIDTH - 250 - 110, y: 445, w: 220, h: 55 }
+      );
+      relayChallenge.sequence = ["left", "right"];
+    } else {
+      relayNodes.length = 0;
+      relayNodes.push(
+        { id: "l1", label: "C4", pitchHz: 261.63, color: "#4cc9f0", x: 200, y: 485, targetBeat: 0, synced: false, active: false, pulse: 0, feedbackType: "", feedbackTimer: 0 },
+        { id: "l2", label: "E4", pitchHz: 329.63, color: "#80ed99", x: 370, y: 425, targetBeat: 1, synced: false, active: false, pulse: 0, feedbackType: "", feedbackTimer: 0 },
+        { id: "r1", label: "G4", pitchHz: 392.0, color: "#f72585", x: LOGICAL_WIDTH - 370, y: 425, targetBeat: 2, synced: false, active: false, pulse: 0, feedbackType: "", feedbackTimer: 0 },
+        { id: "r2", label: "C5", pitchHz: 523.25, color: "#ffbe0b", x: LOGICAL_WIDTH - 200, y: 485, targetBeat: 3, synced: false, active: false, pulse: 0, feedbackType: "", feedbackTimer: 0 }
+      );
+      solidObjects.length = 0;
+      for (const n of relayNodes) {
+        solidObjects.push({ x: n.x - 95, y: n.y - 10, w: 190, h: 50 });
+      }
+      relayChallenge.sequence = ["l1", "l2", "r1", "r2"];
+    }
+  }
+
+  function startGame(level = 1) {
+    setupLevel(level);
     engine.elapsedTime = 0;
     engine.score = 0;
     engine.combo = 0;
     engine.successfulActivations = 0;
     engine.dialAngle = 0;
-    masterBeat.bpm = level === 1 ? 100 : 115;
-    masterBeat.beatInterval = 60 / masterBeat.bpm;
     player.x = LOGICAL_WIDTH / 2;
     player.y = 525;
     player.facing = 1;
@@ -568,6 +611,20 @@
         hand.angle = (hand.angle + hand.direction * hand.speed * dt) % (Math.PI * 2);
       }
     }
+
+    // Update central tilting beam & fragile crystal payload in Level 2+
+    if (engine.currentLevel >= 2) {
+      const leftSynced = relayNodes.filter((n) => n.x < LOGICAL_WIDTH / 2 && n.synced).length;
+      const rightSynced = relayNodes.filter((n) => n.x > LOGICAL_WIDTH / 2 && n.synced).length;
+      const targetTilt = (rightSynced - leftSynced) * 0.14 + Math.sin(engine.ambientTime * 1.4) * 0.05;
+      tiltingBeam.angle += (targetTilt - tiltingBeam.angle) * Math.min(1, dt * 3);
+      tiltingBeam.crystalOffset = Math.sin(tiltingBeam.angle) * 65;
+
+      if (Math.abs(tiltingBeam.angle) > tiltingBeam.maxTilt) {
+        setState(GameState.GAME_OVER);
+      }
+    }
+
     updatePlayer(dt);
 
     // Advance interactive tutorial steps
@@ -1124,12 +1181,54 @@
     ctx.restore();
   }
 
+  function drawTiltingBeam() {
+    if (engine.currentLevel < 2) return;
+
+    ctx.save();
+    ctx.translate(tiltingBeam.x, tiltingBeam.y);
+
+    // Fulcrum stand
+    ctx.fillStyle = "#382115";
+    ctx.beginPath();
+    ctx.moveTo(-18, 45);
+    ctx.lineTo(18, 45);
+    ctx.lineTo(0, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Tilting wooden & brass beam
+    ctx.rotate(tiltingBeam.angle);
+    ctx.fillStyle = "#6e422b";
+    ctx.fillRect(-tiltingBeam.width / 2, -6, tiltingBeam.width, 12);
+    ctx.strokeStyle = "#e9c46a";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-tiltingBeam.width / 2, -6, tiltingBeam.width, 12);
+
+    // Fragile crystal payload
+    const cx = tiltingBeam.crystalOffset;
+    ctx.beginPath();
+    ctx.moveTo(cx, -38);
+    ctx.lineTo(cx + 14, -18);
+    ctx.lineTo(cx, -6);
+    ctx.lineTo(cx - 14, -18);
+    ctx.closePath();
+    ctx.fillStyle = "#4cc9f0";
+    ctx.fill();
+    ctx.strokeStyle = "#f5efe6";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawStageLights();
     drawWoodenPlatforms();
-    drawMarimba(250, 455, 0.9, false);
-    drawMarimba(LOGICAL_WIDTH - 250, 455, 0.9, true);
+    for (const node of relayNodes) {
+      drawMarimba(node.x, node.y, engine.currentLevel >= 2 ? 0.78 : 0.9, node.x > LOGICAL_WIDTH / 2);
+    }
+    drawTiltingBeam();
     drawRelayConnections();
 
     const nearby = getNearbyRelayNode();
