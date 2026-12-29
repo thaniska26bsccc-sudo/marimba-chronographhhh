@@ -7,10 +7,12 @@
 
   const GameState = Object.freeze({
     MENU: "MENU",
+    INSTRUCTIONS: "INSTRUCTIONS",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
     VICTORY: "VICTORY",
     GAME_OVER: "GAME_OVER",
+    EXITED: "EXITED",
   });
 
   const canvas = document.getElementById("gameCanvas");
@@ -271,6 +273,13 @@
   const uiButtons = {
     retry: { x: LOGICAL_WIDTH / 2 - 195, y: 425, w: 175, h: 48, label: "RETRY" },
     nextLevel: { x: LOGICAL_WIDTH / 2 + 20, y: 425, w: 195, h: 48, label: "LEVEL 2 →" },
+    play: { x: LOGICAL_WIDTH / 2 - 110, y: 365, w: 220, h: 48, label: "PLAY" },
+    instructions: { x: LOGICAL_WIDTH / 2 - 110, y: 427, w: 220, h: 48, label: "INSTRUCTIONS" },
+    exit: { x: LOGICAL_WIDTH / 2 - 110, y: 489, w: 220, h: 48, label: "EXIT" },
+    resume: { x: LOGICAL_WIDTH / 2 - 110, y: 365, w: 220, h: 48, label: "RESUME" },
+    restartLevel: { x: LOGICAL_WIDTH / 2 - 110, y: 427, w: 220, h: 48, label: "RESTART LEVEL" },
+    mainMenu: { x: LOGICAL_WIDTH / 2 - 110, y: 489, w: 220, h: 48, label: "MAIN MENU" },
+    back: { x: LOGICAL_WIDTH / 2 - 110, y: 525, w: 220, h: 48, label: "BACK TO MENU" },
   };
 
   const tiltingBeam = {
@@ -476,6 +485,35 @@
     const rect = canvas.getBoundingClientRect();
     const logicalX = ((event.clientX - rect.left) / rect.width) * LOGICAL_WIDTH;
     const logicalY = ((event.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT;
+
+    if (engine.state === GameState.MENU) {
+      if (isInsideButton(logicalX, logicalY, uiButtons.play)) {
+        startGame(1);
+      } else if (isInsideButton(logicalX, logicalY, uiButtons.instructions)) {
+        setState(GameState.INSTRUCTIONS);
+      } else if (isInsideButton(logicalX, logicalY, uiButtons.exit)) {
+        setState(GameState.EXITED);
+      }
+      return;
+    }
+
+    if (engine.state === GameState.INSTRUCTIONS || engine.state === GameState.EXITED) {
+      if (isInsideButton(logicalX, logicalY, uiButtons.back)) {
+        setState(GameState.MENU);
+      }
+      return;
+    }
+
+    if (engine.state === GameState.PAUSED) {
+      if (isInsideButton(logicalX, logicalY, uiButtons.resume)) {
+        setState(GameState.PLAYING);
+      } else if (isInsideButton(logicalX, logicalY, uiButtons.restartLevel)) {
+        startGame(engine.currentLevel);
+      } else if (isInsideButton(logicalX, logicalY, uiButtons.mainMenu)) {
+        setState(GameState.MENU);
+      }
+      return;
+    }
 
     if (engine.state === GameState.VICTORY) {
       if (isInsideButton(logicalX, logicalY, uiButtons.retry)) {
@@ -1070,6 +1108,39 @@
     }
   }
 
+  function drawMainMenu() {
+    drawOverlay("MARIMBA CHRONOGRAPH", "Synchronize the Percussion Amphitheater");
+    drawButton(uiButtons.play, "#4cc9f0", "#0e0b0a");
+    drawButton(uiButtons.instructions, "#2b1d19", "#f5efe6");
+    drawButton(uiButtons.exit, "#2b1d19", "#e63946");
+  }
+
+  function drawInstructionsScreen() {
+    drawOverlay("INSTRUCTIONS", "");
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.font = "400 18px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#f5efe6";
+    const lines = [
+      "• Move: Arrow Keys (← ↑ ↓ →)   |   Switch Node: Q / E / Tab",
+      "• Activate Relay: Space / Enter / Click Node",
+      "• Split Lap-Hands: 1 / 2   |   Tilt Beam (Lvl 2): A / D",
+      "• Sync nodes in sequence on their target beats & avoid red dampeners!",
+    ];
+    lines.forEach((line, i) => {
+      ctx.fillText(line, LOGICAL_WIDTH / 2, 345 + i * 34);
+    });
+    ctx.restore();
+    drawButton(uiButtons.back, "#2b1d19", "#f5efe6");
+  }
+
+  function drawPauseScreen() {
+    drawOverlay("PAUSED", `Level ${engine.currentLevel}  |  Score: ${engine.score}`);
+    drawButton(uiButtons.resume, "#4cc9f0", "#0e0b0a");
+    drawButton(uiButtons.restartLevel, "#2b1d19", "#f5efe6");
+    drawButton(uiButtons.mainMenu, "#2b1d19", "#e9c46a");
+  }
+
   function drawOverlay(title, subtitle) {
     ctx.fillStyle = "rgba(14, 11, 10, 0.72)";
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
@@ -1383,7 +1454,19 @@
     if (engine.state === GameState.MENU) {
       drawChronographDial(LOGICAL_WIDTH / 2, 290, 155);
       drawPlayer();
-      drawOverlay("MARIMBA CHRONOGRAPH", "Click or press Space to start");
+      drawMainMenu();
+      return;
+    }
+
+    if (engine.state === GameState.INSTRUCTIONS) {
+      drawChronographDial(LOGICAL_WIDTH / 2, 290, 155);
+      drawInstructionsScreen();
+      return;
+    }
+
+    if (engine.state === GameState.EXITED) {
+      drawOverlay("THANKS FOR PLAYING", "Click Back to return to the Main Menu");
+      drawButton(uiButtons.back, "#2b1d19", "#f5efe6");
       return;
     }
 
@@ -1396,7 +1479,7 @@
     drawLevel1Hints();
 
     if (engine.state === GameState.PAUSED) {
-      drawOverlay("PAUSED", "Press P / Esc to resume  |  R to restart");
+      drawPauseScreen();
     } else if (engine.state === GameState.VICTORY) {
       drawVictoryScreen();
     } else if (engine.state === GameState.GAME_OVER) {
