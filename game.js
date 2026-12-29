@@ -1027,7 +1027,9 @@
       `Score: ${engine.score}  |  Activations: ${engine.successfulActivations}`
     );
     drawButton(uiButtons.retry, "#2b1d19", "#f5efe6");
-    drawButton(uiButtons.nextLevel, "#4cc9f0", "#0e0b0a");
+    if (engine.currentLevel === 1) {
+      drawButton(uiButtons.nextLevel, "#4cc9f0", "#0e0b0a");
+    }
   }
 
   function drawOverlay(title, subtitle) {
@@ -1239,8 +1241,10 @@
     ctx.font = "600 14px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = allSynced ? "#4cc9f0" : "rgba(245, 239, 230, 0.75)";
     const text = allSynced
-      ? "LEVEL 1 COMPLETE! Both relay nodes synchronized with the Master Chronograph!"
-      : "LEVEL 1  |  Move: Arrow Keys  |  Activate: Space or Click  |  Match C4 on Beat 1 & G4 on Beat 3";
+      ? `LEVEL ${engine.currentLevel} COMPLETE! HARMONY ACHIEVED!`
+      : engine.currentLevel === 1
+      ? "LEVEL 1  |  Move: Arrow Keys  |  Activate: Space or Click  |  Match C4 on Beat 1 & G4 on Beat 3"
+      : "LEVEL 2  |  Sync C4→E4→G4→C5 on Beats 1–4  |  Counter-balance Crystal  |  Avoid Red Dampeners";
     ctx.fillText(text, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT - 22);
     ctx.restore();
   }
