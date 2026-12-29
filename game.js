@@ -913,19 +913,33 @@
     ctx.restore();
   }
 
-  function drawSyncEffects() {
-    if (!relayNodes.every((n) => n.synced)) return;
-
+  function drawRelayConnections() {
     ctx.save();
     for (const node of relayNodes) {
       ctx.beginPath();
       ctx.moveTo(node.x, node.y - 48);
       ctx.quadraticCurveTo(LOGICAL_WIDTH / 2, 340, LOGICAL_WIDTH / 2, 290);
-      ctx.strokeStyle = node.color;
-      ctx.lineWidth = 2.5 + masterBeat.pulse * 2;
-      ctx.globalAlpha = 0.45 + masterBeat.pulse * 0.35;
+      ctx.strokeStyle = node.synced ? node.color : "rgba(212, 163, 115, 0.22)";
+      ctx.lineWidth = node.synced ? 2.5 + masterBeat.pulse * 2 : 1.5;
+      if (!node.synced) {
+        ctx.setLineDash([6, 6]);
+      }
+      ctx.globalAlpha = node.synced ? 0.55 + masterBeat.pulse * 0.35 : 0.7;
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  function drawLevel1Hints() {
+    const allSynced = relayNodes.every((n) => n.synced);
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.font = "600 14px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = allSynced ? "#4cc9f0" : "rgba(245, 239, 230, 0.75)";
+    const text = allSynced
+      ? "LEVEL 1 COMPLETE! Both relay nodes synchronized with the Master Chronograph!"
+      : "LEVEL 1  |  Move: Arrow Keys  |  Activate: Space or Click  |  Match C4 on Beat 1 & G4 on Beat 3";
+    ctx.fillText(text, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT - 22);
     ctx.restore();
   }
 
@@ -935,7 +949,7 @@
     drawWoodenPlatforms();
     drawMarimba(250, 455, 0.9, false);
     drawMarimba(LOGICAL_WIDTH - 250, 455, 0.9, true);
-    drawSyncEffects();
+    drawRelayConnections();
 
     const nearby = getNearbyRelayNode();
     for (const node of relayNodes) {
@@ -956,6 +970,7 @@
     drawHUD();
     drawBeatIndicator();
     drawSyncProgress();
+    drawLevel1Hints();
 
     if (engine.state === GameState.PAUSED) {
       drawOverlay("PAUSED", "Press P / Esc to resume  |  R to restart");
