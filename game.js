@@ -26,6 +26,29 @@
     dpr: 1,
   };
 
+  const STAGE_BOUNDS = {
+    minX: 140,
+    maxX: LOGICAL_WIDTH - 140,
+    minY: 465,
+    maxY: 615,
+  };
+
+  const player = {
+    x: LOGICAL_WIDTH / 2,
+    y: 525,
+    speed: 320,
+    facing: 1,
+    walkCycle: 0,
+    isMoving: false,
+  };
+
+  const keys = {
+    ArrowLeft: false,
+    ArrowRight: false,
+    ArrowUp: false,
+    ArrowDown: false,
+  };
+
   // Ambient floating dust motes / fireflies for adventure-game atmosphere
   const motes = Array.from({ length: 28 }, (_, i) => ({
     x: ((i * 197) % LOGICAL_WIDTH),
@@ -55,6 +78,11 @@
     engine.score = 0;
     engine.combo = 0;
     engine.dialAngle = 0;
+    player.x = LOGICAL_WIDTH / 2;
+    player.y = 525;
+    player.facing = 1;
+    player.walkCycle = 0;
+    player.isMoving = false;
     setState(GameState.PLAYING);
   }
 
@@ -72,6 +100,11 @@
     canvas.addEventListener("click", handlePrimaryAction);
 
     window.addEventListener("keydown", (event) => {
+      if (event.code in keys) {
+        event.preventDefault();
+        keys[event.code] = true;
+      }
+
       if (event.code === "Space" || event.code === "Enter") {
         event.preventDefault();
         handlePrimaryAction();
@@ -85,6 +118,39 @@
         startGame();
       }
     });
+
+    window.addEventListener("keyup", (event) => {
+      if (event.code in keys) {
+        keys[event.code] = false;
+      }
+    });
+  }
+
+  function updatePlayer(dt) {
+    let dx = 0;
+    let dy = 0;
+    if (keys.ArrowLeft) dx -= 1;
+    if (keys.ArrowRight) dx += 1;
+    if (keys.ArrowUp) dy -= 1;
+    if (keys.ArrowDown) dy += 1;
+
+    player.isMoving = dx !== 0 || dy !== 0;
+
+    if (player.isMoving) {
+      const len = Math.hypot(dx, dy);
+      dx /= len;
+      dy /= len;
+
+      if (dx !== 0) {
+        player.facing = dx > 0 ? 1 : -1;
+      }
+
+      player.x = Math.max(STAGE_BOUNDS.minX, Math.min(STAGE_BOUNDS.maxX, player.x + dx * player.speed * dt));
+      player.y = Math.max(STAGE_BOUNDS.minY, Math.min(STAGE_BOUNDS.maxY, player.y + dy * player.speed * dt));
+      player.walkCycle += dt * 12;
+    } else {
+      player.walkCycle = 0;
+    }
   }
 
   function update(dt) {
@@ -97,6 +163,7 @@
     engine.elapsedTime += dt;
     // Rotate chronograph hand (1 full revolution every 4 seconds)
     engine.dialAngle = (engine.dialAngle + (Math.PI * 2 * dt) / 4) % (Math.PI * 2);
+    updatePlayer(dt);
   }
 
   function drawBackground() {
@@ -333,6 +400,84 @@
     ctx.fillText(subtitle, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 34);
   }
 
+  function drawPlayer() {
+    const bob = player.isMoving ? Math.abs(Math.sin(player.walkCycle)) * 5 : 0;
+    const legSwing = player.isMoving ? Math.sin(player.walkCycle) * 7 : 0;
+
+    ctx.save();
+    ctx.translate(player.x, player.y);
+
+    // Stage shadow
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 22, 7, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.fill();
+
+    ctx.scale(player.facing, 1);
+
+    // Legs
+    ctx.strokeStyle = "#1f1410";
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-6, -16 - bob);
+    ctx.lineTo(-6 - legSwing, 0);
+    ctx.moveTo(6, -16 - bob);
+    ctx.lineTo(6 + legSwing, 0);
+    ctx.stroke();
+
+    // Adventure tunic / cloak
+    ctx.fillStyle = "#c85a32";
+    ctx.beginPath();
+    ctx.moveTo(-16, -14 - bob);
+    ctx.lineTo(16, -14 - bob);
+    ctx.lineTo(12, -44 - bob);
+    ctx.lineTo(-12, -44 - bob);
+    ctx.closePath();
+    ctx.fill();
+
+    // Brass belt
+    ctx.fillStyle = "#e9c46a";
+    ctx.fillRect(-13, -24 - bob, 26, 4);
+
+    // Head
+    ctx.beginPath();
+    ctx.arc(0, -56 - bob, 13, 0, Math.PI * 2);
+    ctx.fillStyle = "#f2ccb0";
+    ctx.fill();
+
+    // Maestro cap & plume
+    ctx.fillStyle = "#2b1d19";
+    ctx.beginPath();
+    ctx.arc(0, -61 - bob, 14, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(-15, -62 - bob, 32, 4);
+    ctx.beginPath();
+    ctx.moveTo(-8, -72 - bob);
+    ctx.quadraticCurveTo(-20, -82 - bob, -14, -66 - bob);
+    ctx.fillStyle = "#e9c46a";
+    ctx.fill();
+
+    // Mallet held in hand
+    ctx.save();
+    ctx.translate(12, -32 - bob);
+    ctx.rotate(-0.45 + (player.isMoving ? Math.sin(player.walkCycle) * 0.15 : 0));
+    ctx.strokeStyle = "#d4a373";
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(22, -16);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(24, -17, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#e9c46a";
+    ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawStageLights();
@@ -343,11 +488,13 @@
 
     if (engine.state === GameState.MENU) {
       drawChronographDial(LOGICAL_WIDTH / 2, 290, 155);
+      drawPlayer();
       drawOverlay("MARIMBA CHRONOGRAPH", "Click or press Space to start");
       return;
     }
 
     drawChronographDial(LOGICAL_WIDTH / 2, 290, 155);
+    drawPlayer();
     drawHUD();
 
     if (engine.state === GameState.PAUSED) {
