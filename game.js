@@ -17,11 +17,13 @@
 
   const engine = {
     state: GameState.MENU,
+    currentLevel: 1,
     lastTimestamp: 0,
     elapsedTime: 0,
     ambientTime: 0,
     score: 0,
     combo: 0,
+    successfulActivations: 0,
     dialAngle: 0,
     dpr: 1,
   };
@@ -264,6 +266,7 @@
     engine.elapsedTime = 0;
     engine.score = 0;
     engine.combo = 0;
+    engine.successfulActivations = 0;
     engine.dialAngle = 0;
     player.x = LOGICAL_WIDTH / 2;
     player.y = 525;
@@ -331,6 +334,7 @@
       }
       masterBeat.judgementColor = "#4cc9f0";
       engine.combo += 1;
+      engine.successfulActivations += 1;
       playSuccessChord(node.pitchHz);
     } else {
       node.feedbackType = "incorrect";
@@ -822,10 +826,14 @@
   }
 
   function drawHUD() {
-    ctx.fillStyle = "#f5efe6";
-    ctx.font = "600 20px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#e9c46a";
+    ctx.font = "700 18px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(`SCORE: ${engine.score}`, 36, 46);
+    ctx.fillText(`LEVEL ${engine.currentLevel}`, 36, 36);
+
+    ctx.fillStyle = "#f5efe6";
+    ctx.font = "600 18px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillText(`SCORE: ${engine.score}`, 36, 60);
 
     ctx.textAlign = "center";
     ctx.fillStyle = "#d4a373";
@@ -833,7 +841,9 @@
 
     ctx.textAlign = "right";
     ctx.fillStyle = "#f5efe6";
-    ctx.fillText(`COMBO: ${engine.combo}x`, LOGICAL_WIDTH - 36, 46);
+    ctx.fillText(`COMBO: ${engine.combo}x`, LOGICAL_WIDTH - 36, 36);
+    ctx.fillStyle = "#4cc9f0";
+    ctx.fillText(`ACTIVATIONS: ${engine.successfulActivations}`, LOGICAL_WIDTH - 36, 60);
   }
 
   function drawOverlay(title, subtitle) {
